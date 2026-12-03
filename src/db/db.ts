@@ -1,6 +1,7 @@
 import {env} from "../data/env.ts";
 import {drizzle} from "drizzle-orm/node-postgres";
 import {relations} from "./relations.ts";
+import {dbSsl} from "./ssl.ts";
 
 export const db = drizzle({
     relations,
@@ -10,6 +11,6 @@ export const db = drizzle({
         database: env.DB_NAME,
         host: env.DB_HOST,
         port: env.DB_PORT,
-        ssl: false
+        ssl: dbSsl
     }
 });
