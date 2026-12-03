@@ -1,6 +1,9 @@
 import {Hono} from "hono";
 import {sValidator} from "@hono/standard-validator";
 import {z} from "zod";
+import {db} from "../db/db.ts";
+import {AuthorTable} from "../db/schemas/authors.ts";
+import {eq} from "drizzle-orm";
 
 const app = new Hono();
 const createAuthorSchema = z.object({
@@ -11,63 +14,41 @@ const updateAuthorSchema = z.object({
     name: z.string().min(1).optional(),
     birthday: z.coerce.date().nullable().optional()
 });
-type Author = z.infer<typeof createAuthorSchema | typeof updateAuthorSchema> & {id: string};
 
-let authors: Author[] = [
-    {
-        id: "1",
-        name: "John Doe",
-        birthday: new Date()
-    },
-    {
-        id: "2",
-        name: "Jane Doe",
-        birthday: new Date()
-    }
-];
-app.get("/", (c) => {
+app.get("/", async (c) => {
+    const authors = await db.query.AuthorTable.findMany();
     return c.json(authors);
 });
 
-app.get("/:id", (c) => {
+app.get("/:id", async (c) => {
     const id = c.req.param("id");
-    const author = authors.find((a) => a.id === id);
+    const author = await db.query.AuthorTable.findFirst({where: {id}});
     if (author == null) {
         return c.json({error: "Author not found"}, 404);
     }
     return c.json(author);
 });
 
-app.post("/", sValidator("json", createAuthorSchema), (c) => {
+app.post("/", sValidator("json", createAuthorSchema), async (c) => {
     const data = c.req.valid("json");
-    const author = {id: crypto.randomUUID(), ...data};
-    authors.push(author);
+    const [author] = await db.insert(AuthorTable).values(data).returning();
     return c.json(author, 201);
 });
-app.put("/:id", sValidator("json", updateAuthorSchema), (c) => {
+app.put("/:id", sValidator("json", updateAuthorSchema), async (c) => {
     const id = c.req.param("id");
     const data = c.req.valid("json");
-    const author = authors.find((a) => a.id === id);
-    if (author == null) {
-        return c.json({error: "Author not found"}, 404);
-    }
-    if (data.name !== undefined) {
-        author.name = data.name;
-    }
-    if (data.birthday !== undefined) {
-        author.birthday = data.birthday ?? undefined;
-    }
+    const [author] = await db
+        .update(AuthorTable)
+        .set(data)
+        .where(eq(AuthorTable.id, id))
+        .returning();
 
     return c.json(author);
 });
 
-app.delete("/:id", (c) => {
+app.delete("/:id", async (c) => {
     const id = c.req.param("id");
-    const exists = authors.some((a) => a.id === id);
-    if (!exists) {
-        return c.json({error: "Author not found"}, 404);
-    }
-    authors = authors.filter((a) => a.id !== id);
+    await db.delete(AuthorTable).where(eq(AuthorTable.id, id));
     return c.body(null, 204);
 });
 
